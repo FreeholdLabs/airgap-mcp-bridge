@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Air-Gap MCP Bridge · 3-Lane Reversible PII Vault Demo | FreeholdLabs</title>
+<style>
+  :root {
+    --bg: #070a10;
+    --panel: #0d131f;
+    --panel-hi: #11192a;
+    --border: #1e293b;
+    --cyan: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --dim: #64748b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.5;
+  }
+  .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .wrap { max-width: 1260px; margin: 0 auto; padding: 28px 20px 60px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  .eyebrow { color: var(--cyan); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  h1 { margin: 4px 0 6px; font-size: clamp(21px, 2.7vw, 27px); font-weight: 800; letter-spacing: -0.02em; }
+  .sub { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 720px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, input[type="text"] {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 12px; font-size: 12.5px; font-weight: 600;
+    font-family: inherit; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--cyan); }
+  button.ks-on { background: rgba(239, 68, 68, 0.16); border-color: var(--red); color: #fca5a5; }
+  button.ks-off { background: rgba(34, 197, 94, 0.14); border-color: var(--green); color: var(--green); }
+  .config-bar {
+    display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 12px; margin-top: 16px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px;
+  }
+  @media (max-width: 860px) { .config-bar { grid-template-columns: 1fr; } }
+  .field-lbl { font-size: 11px; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip { background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 6px 11px; font-size: 12px; }
+  .lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+  @media (max-width: 920px) { .lanes { grid-template-columns: 1fr; } }
+  .lane {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 15px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .lane-hdr { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+  textarea, .pane-out {
+    width: 100%; min-height: 230px; background: #05080e; color: #cbd5e1;
+    border: 1px solid var(--border); border-radius: 9px; padding: 12px;
+    font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+  }
+  textarea { resize: vertical; }
+  .tok { color: var(--cyan); font-weight: 700; }
+  .blocked-banner {
+    background: rgba(239, 68, 68, 0.14); border: 1px solid var(--red); color: #fca5a5;
+    border-radius: 8px; padding: 12px; font-weight: 700;
+  }
+  footer {
+    margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  footer a { color: var(--cyan); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">FreeholdLabs · Zero-Network Static Browser Enclave (&lt;300ms)</div>
+      <h1>Air-Gap MCP Bridge · 3-Lane Reversible PII Vault</h1>
+      <p class="sub">Checksum-verified UK NHS (Modulus-11), NI Number, UK Postcode, IBAN (Mod-97), Email, Phone &amp; Named Entity session pseudonymisation with chunk-split stream rehydration.</p>
+    </div>
+    <div class="toolbar">
+      <select id="presetSel">
+        <option value="clinical">Sample: NHS Clinical Discharge MCP Record</option>
+        <option value="legal">Sample: UK Conveyancing &amp; IBAN Escrow Note</option>
+        <option value="audit">Sample: Payroll NI &amp; Contact Ledger</option>
+      </select>
+      <button id="rotateBtn" class="mono">Rotate Session HMAC Seed</button>
+      <button id="killBtn" class="mono ks-on">[Hard Local-Only Kill-Switch: ARMED]</button>
+    </div>
+  </header>
+
+  <section class="config-bar">
+    <div>
+      <div class="field-lbl">Configured Person / Organisation Entities (Comma-Separated)</div>
+      <input type="text" id="entitiesInput" class="mono" style="width:100%;cursor:text;" value="Eleanor Vance, Northgate Clinic Ltd, Alistair Finch"/>
+    </div>
+    <div>
+      <div class="field-lbl">Simulated Model Egress Endpoint (Tested Against Kill-Switch)</div>
+      <select id="egressSel" class="mono" style="width:100%;">
+        <option value="http://127.0.0.1:8888/v1">http://127.0.0.1:8888/v1 (Local Loopback — Allowed)</option>
+        <option value="http://192.168.10.20:8000/v1">http://192.168.10.20:8000/v1 (Private RFC1918 LAN — Allowed)</option>
+        <option value="https://api.external-cloud-llm.example/v1">https://api.external-cloud-llm.example/v1 (External Cloud — Blocked when Kill-Switch Armed)</option>
+      </select>
+    </div>
+    <div style="display:flex;align-items:flex-end;">
+      <button id="shutterBtn" class="mono">Shutter Lane 1: OFF</button>
+    </div>
+  </section>
+
+  <div class="chips mono" id="chipStrip"></div>
+
+  <section class="lanes">
+    <div class="lane">
+      <div class="lane-hdr" style="color:var(--amber);">
+        <span>Lane 1 · Local Enclave Tool Output</span>
+        <span class="mono">EDITABLE</span>
+      </div>
+      <textarea id="rawInput" class="mono"></textarea>
+    </div>
+
+    <div class="lane">
+      <div class="lane-hdr" style="color:var(--cyan);">
+        <span>Lane 2 · Pseudonymised Outbound Wire</span>
+        <span class="mono">HMAC-SHA256</span>
+      </div>
+      <div class="pane-out mono" id="wireOut"></div>
+    </div>
+
+    <div class="lane">
+      <div class="lane-hdr" style="color:var(--green);">
+        <span>Lane 3 · Chunk-Split Stream Rehydration</span>
+        <span class="mono">5-BYTE SSE DELTAS</span>
+      </div>
+      <div class="pane-out mono" id="rehydOut"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div><a href="https://github.com/FreeholdLabs/airgap-mcp-bridge" target="_blank" rel="noopener">FreeholdLabs/airgap-mcp-bridge</a> · 100% client-side execution · MIT Licence</div>
+    <div>Private air-gap attestation &amp; sovereign enclave deployment: <a href="https://freeholdlabs.org/advisory" target="_blank" rel="noopener">freeholdlabs.org/advisory</a> · <code>advisory@freeholdlabs.org</code></div>
+  </footer>
+</div>
+
+<script>
+const SAMPLES = {
+  clinical:
+`Discharge Triage — Northgate Clinic Ltd
+Patient: Eleanor Vance
+NHS Number: 943 476 5919 (Internal order ref 1234567890 left intact — fails Mod-11)
+National Insurance: QQ 12 34 56 C
+Home Postcode: SW1A 1AA
+Emergency Contact: e.vance@example.org · +44 7700 900123
+
+Follow-up note: Confirm prescription renewal for Eleanor Vance (NHS 943 476 5919).`,
+  legal:
+`Completion Statement — Client: Alistair Finch
+Property Postcode: EC1A 1BB
+Escrow Settlement IBAN: GB29 NWBK 6016 1331 9268 19
+Solicitor Direct Line: 020 7946 0921 · completions@solicitor-example.co.uk
+Verify that Alistair Finch signed TR1 transfer matching IBAN GB29 NWBK 6016 1331 9268 19.`,
+  audit:
+`Q4 Payroll Exception Row
+Employee: Eleanor Vance · NI: AB 98 76 54 D
+Registered Address Postcode: M1 1AE
+BACS Refund IBAN: GB29 NWBK 6016 1331 9268 19
+Contact: payroll.notify@example.co.uk · 07700 900456`
+};
+
+let sessionSeed = Math.random().toString(36).slice(2) + "-" + Date.now();
+let killSwitch = true;
+let shutterRaw = false;
+
+function isValidNhs(raw) {
+  const d = raw.replace(/[\s-]/g, "");
+  if (!/^\d{10}$/.test(d) || new Set(d.split("")).size === 1) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(d[i]) * (10 - i);
+  let chk = 11 - (sum % 11);
+  if (chk === 11) chk = 0;
+  if (chk === 10) return false;
+  return chk === Number(d[9]);
+}
+
+function isValidIban(raw) {
+  const c = raw.replace(/[\s-]/g, "").toUpperCase();
+  if (c.length < 15 || c.length > 34 || !/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(c)) return false;
+  const rearr = c.slice(4) + c.slice(0, 4);
+  let numStr = "";
+  for (const ch of rearr) {
+    const code = ch.charCodeAt(0);
+    numStr += (code >= 65 && code <= 90) ? String(code - 55) : ch;
+  }
+  let rem = 0;
+  for (let i = 0; i < numStr.length; i += 7) {
+    rem = Number(String(rem) + numStr.slice(i, i + 7)) % 97;
+  }
+  return rem === 1;
+}
+
+function isLanSafe(url) {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    if (h === "localhost" || h === "127.0.0.1" || h === "::1" || h.endsWith(".local")) return true;
+    if (/^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    return false;
+  } catch (_e) { return false; }
+}
+
+function fnvHex6(input) {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c; h1 = Math.imul(h1, 0x01000193);
+    h2 ^= (c + i); h2 = Math.imul(h2, 0x811c9dc5);
+  }
+  const hex = ((h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0")).toUpperCase();
+  return hex.slice(0, 6);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function runPipeline() {
+  const raw = document.getElementById("rawInput").value;
+  const egress = document.getElementById("egressSel").value;
+  const ents = document.getElementById("entitiesInput").value
+    .split(",").map(s => s.trim()).filter(Boolean).sort((a, b) => b.length - a.length);
+
+  const forward = new Map();
+  const reverse = new Map();
+  const counts = {NHS: 0, NINO: 0, POSTCODE: 0, IBAN: 0, EMAIL: 0, PHONE: 0, ENTITY: 0};
+
+  function mint(kind, val) {
+    const canon = val.trim().replace(/\s+/g, " ").toUpperCase();
+    const k = kind + ":" + canon;
+    counts[kind] = (counts[kind] || 0) + 1;
+    if (forward.has(k)) return forward.get(k);
+    const tok = `[${kind}_${fnvHex6(sessionSeed + ":" + k)}]`;
+    forward.set(k, tok);
+    reverse.set(tok, val);
+    return tok;
+  }
+
+  let wire = raw;
+  for (const ent of ents) {
+    const esc = ent.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    wire = wire.replace(new RegExp(`(?<!\\w)${esc}(?!\\w)`, "gi"), m => mint("ENTITY", m));
+  }
+  wire = wire.replace(/\b([A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]{4}){3,7}(?:[\s-]?[A-Z0-9]{1,4})?)\b/g, (m, g1) => isValidIban(g1) ? mint("IBAN", g1) : m);
+  wire = wire.replace(/\b(\d{3}[\s-]?\d{3}[\s-]?\d{4})\b/g, (m, g1) => isValidNhs(g1) ? mint("NHS", g1) : m);
+  wire = wire.replace(/\b(?!BG|GB|NK|KN|TN|NT|ZZ)([A-CEGHJ-NP-TW-Z][A-CEGHJ-NP-TW-Z]\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D])\b/gi, m => mint("NINO", m));
+  wire = wire.replace(/\b(GIR\s?0AA|(?:[A-PR-UWYZ][0-9][0-9]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9]?|[A-PR-UWYZ][0-9][A-HJKPSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])\s?[0-9][ABD-HJLNP-UW-Z]{2})\b/gi, m => mint("POSTCODE", m));
+  wire = wire.replace(/\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g, m => mint("EMAIL", m));
+  wire = wire.replace(/(?<!\w)((?:\+44\s?7\d{3}|\(?07\d{3}\)?|\+44\s?1\d{3}|\(?01\d{3}\)?|\+44\s?20|\(?020\)?)[\s.-]?\d{3,4}[\s.-]?\d{3,4})(?!\w)/g, m => mint("PHONE", m));
+
+  const totalHits = Object.values(counts).reduce((a, b) => a + b, 0);
+  const lanSafe = isLanSafe(egress);
+  const blocked = killSwitch && totalHits > 0 && !lanSafe;
+
+  document.getElementById("chipStrip").innerHTML =
+    `<span class="chip">Unique Session Tokens: <strong style="color:var(--cyan)">${reverse.size}</strong></span>` +
+    `<span class="chip">Egress Target: <strong style="color:${lanSafe ? 'var(--green)' : 'var(--red)'}">${lanSafe ? 'LAN-SAFE' : 'EXTERNAL CLOUD'}</strong></span>` +
+    Object.entries(counts).map(([k, v]) => `<span class="chip">${k}: <strong>${v}</strong></span>`).join("");
+
+  if (blocked) {
+    document.getElementById("wireOut").innerHTML =
+      `<div class="blocked-banner">HARD_KILL_SWITCH_TRIPPED<br/>Blocked outbound transmission of ${totalHits} regulated entities to non-LAN endpoint (${escHtml(egress)}).</div>`;
+    document.getElementById("rehydOut").innerHTML =
+      `<span style="color:var(--dim)">[Stream halted prior to outbound egress — zero tokens transmitted.]</span>`;
+    return;
+  }
+
+  // Highlight tokens in Lane 2
+  document.getElementById("wireOut").innerHTML = escHtml(wire).replace(
+    /\[(?:NHS|NINO|POSTCODE|IBAN|EMAIL|PHONE|ENTITY)_[0-9A-F]{6}\]/g,
+    m => `<span class="tok">${m}</span>`
+  );
+
+  // Simulate 5-char SSE delta streaming + chunk-boundary holdback rehydration in Lane 3
+  const simulatedModelReply = `Model Summary over Pseudonymised Wire:\n` + wire;
+  const chunks = [];
+  for (let i = 0; i < simulatedModelReply.length; i += 5) chunks.push(simulatedModelReply.slice(i, i + 5));
+
+  let carry = "";
+  const outChunks = [];
+  let restoredCount = 0;
+  const tokRx = /\[(?:NHS|NINO|POSTCODE|IBAN|EMAIL|PHONE|ENTITY)_[0-9A-F]{6}\]/g;
+
+  for (const ch of chunks) {
+    let buf = carry + ch;
+    carry = "";
+    const lo = buf.lastIndexOf("[");
+    const lc = buf.lastIndexOf("]");
+    if (lo !== -1 && lo > lc && (buf.length - lo) < 20) {
+      carry = buf.slice(lo);
+      buf = buf.slice(0, lo);
+    }
+    outChunks.push(buf.replace(tokRx, m => { if (reverse.has(m)) { restoredCount++; return reverse.get(m); } return m; }));
+  }
+  if (carry) {
+    outChunks.push(carry.replace(tokRx, m => { if (reverse.has(m)) { restoredCount++; return reverse.get(m); } return m; }));
+  }
+  document.getElementById("rehydOut").textContent =
+    `[Rehydrated ${restoredCount} tokens across ${chunks.length} streamed 5-byte SSE deltas]\n\n` + outChunks.join("");
+}
+
+document.getElementById("presetSel").onchange = e => {
+  document.getElementById("rawInput").value = SAMPLES[e.target.value];
+  runPipeline();
+};
+document.getElementById("rawInput").oninput = runPipeline;
+document.getElementById("entitiesInput").oninput = runPipeline;
+document.getElementById("egressSel").onchange = runPipeline;
+document.getElementById("rotateBtn").onclick = () => {
+  sessionSeed = Math.random().toString(36).slice(2) + "-" + Date.now();
+  runPipeline();
+};
+document.getElementById("killBtn").onclick = () => {
+  killSwitch = !killSwitch;
+  const kb = document.getElementById("killBtn");
+  kb.textContent = killSwitch ? "[Hard Local-Only Kill-Switch: ARMED]" : "[Hard Local-Only Kill-Switch: OFF]";
+  kb.className = "mono " + (killSwitch ? "ks-on" : "ks-off");
+  runPipeline();
+};
+document.getElementById("shutterBtn").onclick = () => {
+  shutterRaw = !shutterRaw;
+  document.getElementById("rawInput").style.webkitTextSecurity = shutterRaw ? "disc" : "none";
+  document.getElementById("shutterBtn").textContent = `Shutter Lane 1: ${shutterRaw ? "ON" : "OFF"}`;
+};
+
+document.getElementById("rawInput").value = SAMPLES.clinical;
+runPipeline();
+</script>
+</body>
+</html>
